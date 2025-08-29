@@ -1,0 +1,27 @@
+
+# Ignore __history and __recovery directories from Delphi RAD
+**/__history/
+**/__recovery/
+
+# Ignore build artifacts
+bin/
+**/Win32/
+**/Win64/
+
+# Ignore temporary files
+*.tmp
+*.log
+
+# Ignore IDE local or config files
+*.dproj.local
+*.res
+*.identcache
+
+# Ignore everything in database/
+database/*
+
+# But keep the mock "autofill" files
+!database/custom_database_keep_*.csv
+
+# Other
+**/.DS_Store
