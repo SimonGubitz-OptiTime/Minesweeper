@@ -1,0 +1,435 @@
+﻿unit SpeicherUnit;
+
+interface
+
+uses
+  Utils,
+  System.Classes, System.SysUtils, System.IniFiles, System.Win.Registry, System.JSON.Serializers,
+  Xml.XMLIntf, Xml.XMLDoc,
+  Vcl.Dialogs, Vcl.Forms;
+
+
+
+type TIntArray = array of Integer;
+type TBoolArray = array of Boolean;
+
+type TMinesweeperZustand = record
+  SekundenVergangen: Integer;
+  Zeilen: Integer;
+  Spalten: Integer;
+  Bomben: TBoolArray;
+  EntschärfteBomben: TBoolArray;
+  AngeklickteFelder: TIntArray;
+end;
+
+
+const Section: String = 'TMinesweeperZustand';
+
+// Helper-Funktionen - Vielleicht in "Units" verlegen
+function MarshalBoolArrayIntoString(ArrayToMarshal: TBoolArray; var UnmarshaledString: String): Boolean;
+function UnmarshalBoolArrayIntoString(StringToUnmarshal: String; var UnmarshaledArray: TBoolArray): Boolean;
+function MarshalIntArrayIntoString(ArrayToMarshal: TIntArray; var UnmarshaledString: String): Boolean;
+function UnmarshalIntArrayIntoString(StringToUnmarshal: String; var UnmarshaledArray: TIntArray): Boolean;
+
+function SaveStateToIni(Status: TMinesweeperZustand): Boolean;
+function SaveStateToIniReg(Status: TMinesweeperZustand): Boolean;
+function SaveStateToJSON(Status: TMinesweeperZustand): Boolean;
+function SaveStateToXML(Status: TMinesweeperZustand): Boolean;
+
+procedure ClearStateFromIni();
+procedure ClearStateFromIniReg();
+procedure ClearStateFromJSON();
+procedure ClearStateFromXML();
+
+function LoadStateFromIni(var Status: TMinesweeperZustand): Boolean;
+function LoadStateFromIniReg(var Status: TMinesweeperZustand): Boolean;
+function LoadStateFromJSON(var Status: TMinesweeperZustand): Boolean;
+function LoadStateFromXML(XMLDocument: TXMLDocument; var Status: TMinesweeperZustand): Boolean;
+
+implementation
+
+function MarshalBoolArrayIntoString(ArrayToMarshal: TBoolArray; var UnmarshaledString: String): Boolean;
+var
+  delimiter, CurrentString, ResultString: String;
+  I: Integer;
+begin
+
+  ResultString := '';
+
+  for I := 0 to Length(ArrayToMarshal) -1 do
+  begin
+
+    CurrentString := BoolToStr(ArrayToMarshal[i]);
+    delimiter := ',';
+    if i = Length(ArrayToMarshal) -1 then
+      delimiter := '';
+
+    ResultString := ResultString + CurrentString + delimiter;
+
+  end;
+
+  UnmarshaledString := ResultString;
+  Result := true;
+
+end;
+
+function UnmarshalBoolArrayIntoString(StringToUnmarshal: String; var UnmarshaledArray: TBoolArray): Boolean;
+var
+  ArrayIndexCounter, I: Integer;
+  tempDigits: String;
+begin
+
+  // if (Length(StringToUnmarshal) = 0) then
+  //   Exit(false);
+
+  tempDigits := '';
+  ArrayIndexCounter := 0;
+
+  SetLength(UnmarshaledArray, 0);
+
+  for I := 1 to Length(StringToUnmarshal) do
+  begin
+    
+    if (((StringToUnmarshal[I] >= '0') and (StringToUnmarshal[I] <= '9')) or (StringToUnmarshal[I] = '-')) then
+      tempDigits := tempDigits + StringToUnmarshal[I];
+
+    if ((StringToUnmarshal[I] = ',') or (I = Length(StringToUnmarshal))) then
+    begin
+      Inc(ArrayIndexCounter);
+
+      // Add the finalized digits to the Array
+      SetLength(UnmarshaledArray, Length(UnmarshaledArray)+1);
+      UnmarshaledArray[High(UnmarshaledArray)] := Utils.StrToBool(tempDigits);
+
+      tempDigits := '';
+      
+    end;
+  end;
+
+  Result := true;
+
+end;
+
+function MarshalIntArrayIntoString(ArrayToMarshal: TIntArray; var UnmarshaledString: String): Boolean;
+var
+  delimiter, CurrentString, ResultString: String;
+  I: Integer;
+begin
+
+  ResultString := '';
+
+  for I := 0 to Length(ArrayToMarshal) -1 do
+  begin
+
+    CurrentString := IntToStr(ArrayToMarshal[i]);
+    delimiter := ',';
+    if i = Length(ArrayToMarshal) -1 then
+      delimiter := '';
+
+    ResultString := ResultString + CurrentString + delimiter;
+
+  end;
+
+  UnmarshaledString := ResultString;
+  Result := true;
+
+end;
+
+function UnmarshalIntArrayIntoString(StringToUnmarshal: String; var UnmarshaledArray: TIntArray): Boolean;
+var
+  ArrayIndexCounter, I: Integer;
+  tempDigits: String;
+begin
+
+  tempDigits := '';
+  ArrayIndexCounter := 0;
+
+  SetLength(UnmarshaledArray, 0);
+
+  for I := 1 to Length(StringToUnmarshal) do
+  begin
+    
+    if ((StringToUnmarshal[I] >= '0') and (StringToUnmarshal <= '9')) then
+    tempDigits := tempDigits + StringToUnmarshal[I];
+
+    if ((StringToUnmarshal[I] = ',') or (I = Length(StringToUnmarshal))) then
+    begin
+      Inc(ArrayIndexCounter);
+
+      // Add the finalized digits to the Array
+      SetLength(UnmarshaledArray, Length(UnmarshaledArray)+1);
+      UnmarshaledArray[High(UnmarshaledArray)] := StrToInt(tempDigits);
+
+      tempDigits := '';
+
+    end;
+  end;
+
+  Result := true;
+
+end;
+
+
+
+function SaveStateToIni(Status: TMinesweeperZustand): Boolean;
+var
+  iniFile: TMemIniFile;
+  BombenRes, EntschärfteBombenRes, AngeklickteFelderRes: String;
+begin
+
+  iniFile := TMemIniFile.Create(ChangeFileExt(Application.ExeName, '.ini'));
+
+  try
+
+    MarshalBoolArrayIntoString(Status.Bomben, BombenRes);
+    MarshalBoolArrayIntoString(Status.EntschärfteBomben, EntschärfteBombenRes);
+    MarshalIntArrayIntoString(Status.AngeklickteFelder, AngeklickteFelderRes);
+
+    iniFile.WriteInteger (Section, 'SekundenVergangen', Status.SekundenVergangen);
+    iniFile.WriteInteger (Section, 'Zeilen', Status.Zeilen);
+    iniFile.WriteInteger (Section, 'Spalten', Status.Spalten);
+    iniFile.WriteString  (Section, 'Bomben', BombenRes);
+    iniFile.WriteString  (Section, 'EntschaerfteBomben', EntschärfteBombenRes);
+    iniFile.WriteString  (Section, 'AngeklickteFelder', AngeklickteFelderRes);
+
+    iniFile.UpdateFile;
+
+  // except
+  // on E: Exception do
+    // Result := false;
+  finally
+    iniFile.Free;
+    Result := true;
+  end;
+
+
+end;
+
+
+function SaveStateToIniReg(Status: TMinesweeperZustand): Boolean;
+var
+  iniFile: TRegistryIniFile;
+  BombenRes, EntschärfteBombenRes, AngeklickteFelderRes: String;
+begin
+
+  iniFile := TRegistryIniFile.Create(ChangeFileExt(Application.ExeName, '.ini'));
+
+  try
+
+    MarshalBoolArrayIntoString(Status.Bomben, BombenRes);
+    MarshalBoolArrayIntoString(Status.EntschärfteBomben, EntschärfteBombenRes);
+    MarshalIntArrayIntoString(Status.AngeklickteFelder, AngeklickteFelderRes);
+
+    iniFile.WriteInteger (Section, 'SekundenVergangen', Status.SekundenVergangen);
+    iniFile.WriteInteger (Section, 'Zeilen', Status.Zeilen);
+    iniFile.WriteInteger (Section, 'Spalten', Status.Spalten);
+    iniFile.WriteString  (Section, 'Bomben', BombenRes);
+    iniFile.WriteString  (Section, 'EntschaerfteBomben', EntschärfteBombenRes);
+    iniFile.WriteString  (Section, 'AngeklickteFelder', AngeklickteFelderRes);
+
+    iniFile.UpdateFile;
+
+  // except
+  // on E: Exception do
+    // Result := false;
+  finally
+    iniFile.Free;
+    Result := true;
+  end;
+
+
+end;
+
+
+function SaveStateToJSON(Status: TMinesweeperZustand): Boolean;
+var
+  Serializer: TJSONSerializer;
+  FileName: String;
+  JSONString: String;
+  FileStream: TFileStream;
+  StreamWriter: TStreamWriter;
+begin
+
+  FileName := ChangeFileExt(Application.ExeName, '.json');
+
+
+  try
+
+    Serializer := TJSONSerializer.Create;
+    JSONString := Serializer.Serialize<TMinesweeperZustand>(Status);
+
+    FileStream := TFileStream.Create(FileName, fmCreate);
+    StreamWriter := TStreamWriter.Create(FileStream);
+
+    StreamWriter.Write(JSONString);
+
+  finally
+    StreamWriter.Free;
+    FileStream.Free;
+    Serializer.Free;
+  end;
+
+  Result := true;  
+
+end;
+
+
+function SaveStateToXML(Status: TMinesweeperZustand): Boolean;
+//var
+//  xmlFile: TXMLDocument;
+begin
+  // only ever one .xml save file
+//  xmlFile := XMLFile.DocumentElement.ChildNodes[0];
+end;
+
+
+procedure ClearStateFromIni();
+var iniFile: TMemIniFile;
+begin
+
+  iniFile := TMemIniFile.Create(ChangeFileExt(Application.ExeName, '.ini'));
+
+  try
+    iniFile.Clear;
+  finally
+    iniFile.UpdateFile;
+    iniFile.Free;
+  end;
+
+end;
+
+procedure ClearStateFromIniReg();
+begin
+end;
+
+procedure ClearStateFromJSON();
+begin
+end;
+
+procedure ClearStateFromXML();
+begin
+end;
+
+
+
+function LoadStateFromIni(var Status: TMinesweeperZustand): Boolean;
+var
+  iniFile: TMemIniFile;
+  Bomben, EntschärfteBomben: TBoolArray;
+  AngeklickteFelder: TIntArray;
+  tempResRet: Boolean;
+begin
+
+  iniFile := TMemIniFile.Create(ChangeFileExt(Application.ExeName, '.ini'));
+
+  try
+    
+    Status.SekundenVergangen  := iniFile.ReadInteger(Section, 'SekundenVergangen', Status.SekundenVergangen);
+    Status.Zeilen             := iniFile.ReadInteger(Section, 'Zeilen', Status.Zeilen);
+    Status.Spalten            := iniFile.ReadInteger(Section, 'Spalten', Status.Spalten);
+    if ((Status.SekundenVergangen = 0) or (Status.Zeilen = 0) or (Status.Spalten = 0)) then
+      Exit(false);
+
+    tempResRet := UnmarshalBoolArrayIntoString(iniFile.ReadString(Section, 'Bomben', '0'), Status.Bomben);
+    if not(tempResRet) or (Length(Status.Bomben) = 0) then
+      Exit(false);
+      
+    tempResRet := UnmarshalBoolArrayIntoString(iniFile.ReadString(Section, 'EntschaerfteBomben', '0'), Status.EntschärfteBomben);
+    if not(tempResRet) then
+      Exit(false);
+
+    tempResRet := UnmarshalIntArrayIntoString(iniFile.ReadString(Section, 'AngeklickteFelder', '0'), Status.AngeklickteFelder);
+    if not(tempResRet) then
+      Exit(false);
+
+  finally
+    iniFile.Free;
+  end;
+
+  Result := true;
+
+end;
+
+
+function LoadStateFromIniReg(var Status: TMinesweeperZustand): Boolean;
+var
+  iniRegFile: TRegistryIniFile;
+  Bomben, EntschärfteBomben: TBoolArray;
+  AngeklickteFelder: TIntArray;
+  tempResRet: Boolean;
+begin
+
+  iniRegFile := TRegistryIniFile.Create(ChangeFileExt(Application.ExeName, '.ini'));
+
+  try
+    
+    Status.SekundenVergangen  := iniRegFile.ReadInteger(Section, 'SekundenVergangen', Status.SekundenVergangen);
+    Status.Zeilen             := iniRegFile.ReadInteger(Section, 'Zeilen', Status.Zeilen);
+    Status.Spalten            := iniRegFile.ReadInteger(Section, 'Spalten', Status.Spalten);
+    if ((Status.SekundenVergangen = 0) or (Status.Zeilen = 0) or (Status.Spalten = 0)) then
+      Exit(false);
+
+    tempResRet := UnmarshalBoolArrayIntoString(iniRegFile.ReadString(Section, 'Bomben', '0'), Status.Bomben);
+    if not(tempResRet) or (Length(Status.Bomben) = 0) then
+      Exit(false);
+      
+    tempResRet := UnmarshalBoolArrayIntoString(iniRegFile.ReadString(Section, 'EntschaerfteBomben', '0'), Status.EntschärfteBomben);
+    if not(tempResRet) then
+      Exit(false);
+
+    tempResRet := UnmarshalIntArrayIntoString(iniRegFile.ReadString(Section, 'AngeklickteFelder', '0'), Status.AngeklickteFelder);
+    if not(tempResRet) then
+      Exit(false);
+
+  finally
+    iniRegFile.Free;
+  end;
+
+  Result := true;
+end;
+
+
+function LoadStateFromJSON(var Status: TMinesweeperZustand): Boolean;
+var
+  FileName: String;
+  Serializer: TJSONSerializer;
+  FileStream: TFileStream;
+  StreamReader: TStreamReader;
+  JSONString: String;
+begin
+
+  FileName := ChangeFileExt(Application.ExeName, '.json');
+
+
+  try
+
+    FileStream := TFileStream.Create(FileName, fmOpenRead);
+    StreamReader := TStreamReader.Create(FileStream);
+
+    JSONString := StreamReader.ReadToEnd();
+
+    Serializer := TJSONSerializer.Create;
+    Status := Serializer.Deserialize<TMinesweeperZustand>(JSONString);
+
+  finally
+    Serializer.Free;
+    StreamReader.Free;
+    FileStream.Free;
+  end;
+
+  Result := true;
+
+end;
+
+// XMLDocument from TForm1
+function LoadStateFromXML(XMLDocument: TXMLDocument; var Status: TMinesweeperZustand): Boolean;
+//var
+//  xmlFile: IXMLNode;
+begin
+  // only ever one .xml save file
+//  xmlFile := XMLDocument.DocumentElement;
+end;
+
+
+
+end.

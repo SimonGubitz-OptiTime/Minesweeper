@@ -1,0 +1,21 @@
+unit Types;
+
+interface
+
+
+type TIntArray = array of Integer;
+type TBoolArray = array of Boolean;
+
+type TMinesweeperZustand = record
+  SekundenVergangen: Integer;
+  Zeilen: Integer;
+  Spalten: Integer;
+  Bomben: TBoolArray;
+  EntschärfteBomben: TBoolArray;
+  AngeklickteFelder: TIntArray;
+end;
+
+
+implementation
+
+end.
